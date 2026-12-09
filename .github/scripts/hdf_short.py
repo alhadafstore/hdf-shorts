@@ -14,7 +14,7 @@ def sh(*a):
 
 
 def dl(url, path):
-    if not re.match(r'^https://cdn\.(salla\.sa|pixabay\.com)/', url):
+    if not re.match(r'^https://cdn\.(salla\.sa|pixabay\.com|files\.salla\.network)/', url):
         raise SystemExit('رابط صورة غير مسموح: ' + url)
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=60) as r, open(path, 'wb') as f:
@@ -235,7 +235,7 @@ def main():
     page = page.replace('FONTDIR', 'file://' + fonts).replace('LOGO', 'logo.png')
     # لقطات الاستخدام الحقيقية (Pixabay): [الميزة 1، الميزة 3، الفائدة]
     got = []
-    for i, u in enumerate((spec.get('broll') or [])[:3]):
+    for i, u in enumerate((spec.get('broll') or [])[:5]):
         pth = None
         if u:
             try:
@@ -250,10 +250,10 @@ def main():
     html = os.path.join(work, 'index.html')
     open(html, 'w', encoding='utf-8').write(page)
     # لقطات الاستخدام الحقيقية (Pixabay) لمشاهد: الميزة 1 والميزة 3 والفائدة
-    vid = asyncio.run(page_info(html))
-    slots = [k for k, v in enumerate(vid) if v]
-    clips = dict(zip(slots, [x for x in got if x]))
-    print('video scenes', slots, 'clips', list(clips))
+    vmap = asyncio.run(page_info(html))          # لكل مشهد: رقم اللقطة أو -1
+    clips = {k: got[c] for k, c in enumerate(vmap) if c is not None and c >= 0 and c < len(got) and got[c]}
+    vid = [k in clips for k in range(len(vmap))]
+    print('theme', spec.get('theme'), 'video scenes', clips)
     bg = build_background(T, vid, clips, work, dur)
     video = os.path.join(work, 'video.mp4')
     asyncio.run(frames(html, dur, video, os.path.join(out, 'cover.jpg'), bg))
