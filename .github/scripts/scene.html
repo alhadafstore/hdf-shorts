@@ -41,7 +41,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:transparent}
 .thumb{position:absolute;width:230px;height:230px;border-radius:34px;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.35);overflow:hidden}
 .thumb img{position:absolute;inset:14px;width:calc(100% - 28px);height:calc(100% - 28px);object-fit:contain}
 /* captions */
-#cap{position:absolute;left:60px;right:60px;bottom:200px;text-align:center;z-index:7;display:none}
+#cap{position:absolute;left:60px;right:60px;bottom:150px;text-align:center;z-index:7;display:none}
 #cap span{display:inline;font:700 52px/1.45 Plex;color:#fff;background:rgba(0,0,0,.62);padding:6px 16px;border-radius:14px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #cap b{color:#ffd166;font-weight:700}
 #v.story #cap,#v.dark #cap{display:block}
@@ -76,11 +76,13 @@ function prodEl(i, style){ const m=img(i); return m.cut
   ? `<div class="pw" style="${style}"><img class="prod" src="${m.src}"><div class="shine" style="-webkit-mask-image:url(${m.src})"></div></div>`
   : `<div class="card" style="${style}"><img src="${m.src}"></div>`; }
 function thumb(i){ return `<div class="thumb" style="left:70px;top:250px"><img src="${img(i).src}"></div>`; }
+const CAPS_ON = TH==='dark' || TH==='story';
+const TOPV = CAPS_ON ? 1080 : 1250;   // مع الترجمة نرفع نص المشهد عشان ما يتداخل
 function vscene(clip, kicker, big, sub, pimg){
   return add(`<div class="shade"></div>${thumb(pimg)}
-    <div class="vt" style="top:1250px;font:600 48px Plex">${esc(kicker)}</div>
-    <div class="vt big fit" data-max="170" style="top:1330px;font-size:170px;color:#fff">${esc(big)}</div>
-    <div class="vt" style="top:1540px;font:600 46px Plex;opacity:.95">${esc(sub)}</div>`, clip);
+    <div class="vt" style="top:${TOPV}px;font:600 48px Plex">${esc(kicker)}</div>
+    <div class="vt big fit" data-max="170" style="top:${TOPV+80}px;font-size:170px;color:#fff">${esc(big)}</div>
+    <div class="vt" style="top:${TOPV+290}px;font:600 46px Plex;opacity:.95">${esc(sub)}</div>`, clip);
 }
 // ترتيب المقاطع المتاحة
 let nextClip = 0; const takeClip = () => (nextClip < BR.length && BR[nextClip]) ? nextClip++ : null;
@@ -127,8 +129,8 @@ add(`<div class="t1" style="top:290px;font-size:84px;${TH==='bold'?'color:#fff':
 // ---------- 6 benefit
 { const c = takeClip();
   if (c != null) add(`<div class="shade"></div>${thumb(0)}
-    <div class="vt fit" data-max="96" style="top:1320px;font:700 96px Plex;white-space:nowrap">${esc(S.benefit.title)}</div>
-    <div class="vt" style="top:1470px;font:600 48px Plex">${esc(S.benefit.sub)}</div>`, c);
+    <div class="vt fit" data-max="96" style="top:${TOPV+70}px;font:700 96px Plex;white-space:nowrap">${esc(S.benefit.title)}</div>
+    <div class="vt" style="top:${TOPV+220}px;font:600 48px Plex">${esc(S.benefit.sub)}</div>`, c);
   else add(`${prodEl(S.features.length+1,'left:140px;top:330px;width:800px;height:880px')}
     <div class="t1 fit" data-max="88" style="top:1300px;${TH==='bold'?'color:#fff':''}">${esc(S.benefit.title)}</div>
     <div class="t2" style="top:1430px;font-size:46px">${esc(S.benefit.sub)}</div>`); }
@@ -177,7 +179,8 @@ window.render = function(t){
   $('bgfill').style.opacity=bo; $('panel').style.opacity = cur===N-1 ? 0 : bo; $('b1').style.opacity=.5*bo; $('b2').style.opacity=.38*bo;
   // captions
   if (cur >= 0 && cur < N-1 && WORDS[cur]) { const [a,b]=T[cur]; const w=WORDS[cur]; const n=Math.max(1,Math.ceil(w.length*cl((t-a-.35)/Math.max(.5,(b-a)-.6))));
-    $('capt').innerHTML = w.slice(0,n).map((x,i)=> i===n-1?`<b>${esc(x)}</b>`:esc(x)).join(' '); $('cap').style.opacity=1; }
+    const st = Math.max(0, n - 6);   // نافذة متحركة: آخر 6 كلمات بس، سطر واحد تقريباً
+    $('capt').innerHTML = w.slice(st,n).map((x,i)=> st+i===n-1?`<b>${esc(x)}</b>`:esc(x)).join(' '); $('cap').style.opacity=1; }
   else $('cap').style.opacity=0;
   const last=T[N-1][0];
   $('tag').style.opacity = t<last?1:cl(1-(t-last)/.3);
