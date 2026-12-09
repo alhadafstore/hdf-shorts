@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Plex;font-weight:400;src:url(FONTDIR/IBMPlexSansArabic-Regular.ttf)}
+@font-face{font-family:Plex;font-weight:600;src:url(FONTDIR/IBMPlexSansArabic-SemiBold.ttf)}
+@font-face{font-family:Plex;font-weight:700;src:url(FONTDIR/IBMPlexSansArabic-Bold.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#fff}
+#v{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:Plex,sans-serif;color:#0b2233;
+  background:radial-gradient(1300px 1100px at 50% 38%,#ffffff 0%,#f3f8fb 55%,#e3eef5 100%)}
+.blob{position:absolute;border-radius:50%;filter:blur(90px)}
+.scene{position:absolute;inset:0;opacity:0}
+.hdr{position:absolute;top:96px;left:70px;right:70px;display:flex;justify-content:space-between;align-items:center;z-index:8}
+.hdr img{height:96px}
+.tagp{font:600 32px Plex;color:#0D5F8F;background:#e6f0f6;border:2px solid #cfe1ec;padding:10px 26px;border-radius:999px}
+.t1{position:absolute;left:60px;right:60px;text-align:center;font-weight:700;color:#0D5F8F;letter-spacing:-1px;line-height:1.15;white-space:nowrap}
+.t2{position:absolute;left:60px;right:60px;text-align:center;font-weight:600;color:#3d5566;line-height:1.3}
+.acc{color:var(--acc)}
+.card{position:absolute;background:#fff;border-radius:48px;box-shadow:0 30px 80px rgba(13,95,143,.16),0 4px 14px rgba(13,95,143,.08);overflow:hidden}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.pill{display:inline-flex;align-items:center;gap:16px;background:#fff;border:2px solid #d7e6ef;border-radius:999px;padding:18px 36px;font:600 42px Plex;color:#0b2233;box-shadow:0 10px 30px rgba(13,95,143,.08);white-space:nowrap}
+.dot{width:16px;height:16px;border-radius:50%;background:#0D5F8F;display:inline-block;flex:none}
+.prod{position:absolute;object-fit:contain;filter:drop-shadow(0 40px 50px rgba(20,40,60,.22))}
+.big{font-weight:700;color:#0D5F8F;letter-spacing:-3px;line-height:1;white-space:nowrap;unicode-bidi:plaintext}
+.foot{position:absolute;bottom:90px;left:0;right:0;text-align:center;font:600 34px Plex;letter-spacing:3px;color:#0D5F8F;opacity:.75;z-index:8;direction:ltr}
+.num{position:absolute;font:700 220px Plex;color:rgba(13,95,143,.07);line-height:1}
+</style></head>
+<body><div id="v">
+  <div class="blob" id="b1" style="width:760px;height:760px;background:#bcd9ea;opacity:.55"></div>
+  <div class="blob" id="b2" style="width:620px;height:620px;opacity:.40"></div>
+  <div class="hdr"><img src="LOGO" id="logo"><div class="tagp" id="tag">من متجر الهدف</div></div>
+  <div id="scenes"></div>
+  <div class="foot" id="foot">hdf.com.sa</div>
+</div>
+<script>
+const S = window.SPEC, T = window.TIMING;  // T = [[start,end],...] per scene
+const $ = id => document.getElementById(id);
+const cl = (x,a=0,b=1) => Math.max(a,Math.min(b,x));
+const eo = x => 1-Math.pow(1-cl(x),3);
+const eb = x => { x=cl(x); const c1=1.4,c3=c1+1; return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2); };
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.documentElement.style.setProperty('--acc', S.accent || '#7a1f33');
+$('b2').style.background = S.accentSoft || '#e9c9d1';
+const IMG = S.images; // [{src, cut:bool}]
+const img = i => IMG[i % IMG.length];
+const sc = [];
+function add(html){ const d=document.createElement('div'); d.className='scene'; d.innerHTML=html; $('scenes').appendChild(d); sc.push(d); return d; }
+function prodEl(i, style){ const m = img(i); return m.cut ? `<img class="prod" src="${m.src}" style="${style}">` : `<div class="card" style="${style}"><img src="${m.src}"></div>`; }
+
+// 1 hero
+add(`<div class="t1 fit" data-max="104" style="top:300px">${esc(S.name)}</div>
+  <div class="t2" style="top:445px;font-size:50px"><span class="acc">${esc(S.hook)}</span></div>
+  <div class="hero">${prodEl(0,'left:90px;top:620px;width:900px;height:1080px')}</div>`);
+// 2..4 features (alternate layouts)
+S.features.forEach((f,k) => {
+  if (k % 2 === 0) add(`<div class="t2" style="top:310px;font-size:48px">${esc(f.kicker)}</div>
+      <div class="t1 big fit" data-max="170" style="top:385px;font-size:170px">${esc(f.big)}</div>
+      <div class="t2" style="top:600px;font-size:46px;color:#0b2233">${esc(f.sub)}</div>
+      ${prodEl(k+1,'left:140px;top:760px;width:800px;height:900px')}`);
+  else add(`${prodEl(k+1,'left:70px;top:300px;width:940px;height:1000px')}
+      <div class="card" style="left:90px;right:90px;top:1180px;height:440px;padding:56px 50px;text-align:center;overflow:visible">
+        <div style="font:600 44px Plex;color:#3d5566">${esc(f.kicker)}</div>
+        <div class="big fit" data-max="150" style="font-size:150px;margin-top:16px">${esc(f.big)}</div>
+        <div style="font:600 44px Plex;color:#0b2233;margin-top:22px">${esc(f.sub)}</div>
+      </div>`);
+});
+// 5 specs
+add(`<div class="t1" style="top:300px;font-size:84px">المواصفات</div>
+  ${prodEl(0,'left:30px;top:540px;width:500px;height:1050px')}
+  <div class="list" style="position:absolute;right:60px;top:560px;width:600px;display:flex;flex-direction:column;gap:28px;align-items:flex-start">
+    ${S.specs.map(s=>`<span class="pill"><span class="dot"></span><span class="fitp">${esc(s)}</span></span>`).join('')}
+  </div>`);
+// 6 benefit
+add(`<div class="card" style="left:90px;right:90px;top:330px;height:900px">${img(S.features.length+1).cut?`<img src="${img(S.features.length+1).src}" style="padding:60px">`:`<img src="${img(S.features.length+1).src}">`}</div>
+  <div class="t1 fit" data-max="88" style="top:1300px">${esc(S.benefit.title)}</div>
+  <div class="t2" style="top:1430px;font-size:46px">${esc(S.benefit.sub)}</div>`);
+// 7 cta
+add(`<div class="card" style="left:190px;right:190px;top:430px;height:560px;display:flex;align-items:center;justify-content:center"><img src="LOGO" style="position:static;width:560px;height:auto"></div>
+  <div class="t1 fit" data-max="88" style="top:1090px">اطلبه الآن من متجر الهدف</div>
+  <div style="position:absolute;top:1250px;left:0;right:0;display:flex;justify-content:center"><span class="btn" style="background:#0D5F8F;color:#fff;font:700 56px Plex;padding:26px 72px;border-radius:999px;direction:ltr;letter-spacing:2px;box-shadow:0 20px 50px rgba(13,95,143,.35)">hdf.com.sa</span></div>
+  <div class="t2" style="top:1420px;font-size:40px">علامة سعودية منذ 2004</div>`);
+
+// auto-fit long text
+function fitAll(){
+  document.querySelectorAll('.fit').forEach(el => { let f = +el.dataset.max; el.style.fontSize = f+'px'; const W = (el.parentElement.clientWidth || 1080) - (el.classList.contains('t1')?120:0);
+    while (el.scrollWidth > W && f > 40) { f -= 4; el.style.fontSize = f+'px'; } });
+  document.querySelectorAll('.pill').forEach(p => { let f = 42; while (p.scrollWidth > 600 && f > 26) { f -= 2; p.style.fontSize = f+'px'; } });
+}
+fitAll();
+const N = sc.length;
+window.render = function(t){
+  $('b1').style.left=(-200+Math.sin(t*.3)*120)+'px'; $('b1').style.top=(150+Math.cos(t*.25)*120)+'px';
+  $('b2').style.left=(600+Math.cos(t*.33)*110)+'px'; $('b2').style.top=(1200+Math.sin(t*.28)*140)+'px';
+  let cur=-1;
+  sc.forEach((el,k)=>{ const [a,b]=T[k]; if(t<a||t>=b){ el.style.opacity=0; return; } cur=k;
+    const i=eo((t-a)/.4), o=k===N-1?1:cl((b-t)/.3); el.style.opacity=Math.min(i,o); el.style.transform=`translateX(${(1-i)*-70}px)`;
+    const p=(t-a);
+    el.querySelectorAll('.prod,.card').forEach((m,j)=>{ if(m.classList.contains('card') && m.querySelector('img') && !m.querySelector('img[src="LOGO"]')) { const im=m.querySelector('img'); im.style.transform=`scale(${1+.08*eo(p/(b-a))})`; }
+      if(m.classList.contains('prod')) m.style.transform=`translateY(${(1-eo(p/1.1))*200}px) scale(${1+.04*p/(b-a)})`; });
+    el.querySelectorAll('.big').forEach(m=>{ m.style.transform=`scale(${.7+.3*eb((p-.15)/.5)})`; });
+    el.querySelectorAll('.pill').forEach((m,j)=>{ const q=eo((p-.25-j*.4)/.35); m.style.opacity=q; m.style.transform=`translateX(${(1-q)*-70}px)`; });
+    el.querySelectorAll('.btn').forEach(m=>{ m.style.transform=`scale(${1+.05*Math.sin(p*6)*cl((p-.8)*2)})`; });
+  });
+  const last = T[N-1][0];
+  $('tag').style.opacity = t<last?1:cl(1-(t-last)/.3);
+  $('foot').style.opacity = t<last?.75:0;
+};
+window.render(0);
+</script></body></html>
