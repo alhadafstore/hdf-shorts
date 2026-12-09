@@ -14,7 +14,7 @@ def sh(*a):
 
 
 def dl(url, path):
-    if not re.match(r'^https://cdn\.salla\.sa/', url):
+    if not re.match(r'^https://cdn\.(salla\.sa|pixabay\.com)/', url):
         raise SystemExit('رابط صورة غير مسموح: ' + url)
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=60) as r, open(path, 'wb') as f:
@@ -137,26 +137,70 @@ def music(path, dur, cuts):
     w.writeframes((out * 32767).astype(np.int16).tobytes()); w.close()
 
 
-async def frames(html, dur, mp4, cover):
+def build_background(T, vid, clips, work, dur):
+    """خلفية الفيديو: لقطات استخدام حقيقية في مشاهدها، ولون فاتح في باقي المشاهد."""
+    N = int(round(dur * FPS))
+    cuts = [int(round(a * FPS)) for a, b in T] + [N]
+    starts = cuts[:-1][:]
+    ends = cuts[1:][:]
+    for k in range(len(T)):          # لقطة الفيديو تمتد شوي داخل المشهد اللي بعده عشان الانتقال يكون ناعم
+        if vid[k] and k + 1 < len(T) and not vid[k + 1]:
+            ext = min(int(0.45 * FPS), ends[k + 1] - starts[k + 1] - 1)
+            ends[k] += ext; starts[k + 1] += ext
+    segs = []
+    for k in range(len(T)):
+        n = ends[k] - starts[k]
+        if n <= 0:
+            continue
+        d = n / FPS
+        out = os.path.join(work, 'seg%02d.mp4' % k)
+        if vid[k] and clips.get(k):
+            sh('ffmpeg', '-y', '-loglevel', 'error', '-stream_loop', '-1', '-ss', '0.4', '-i', clips[k], '-t', '%.4f' % d, '-an',
+               '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=%d,eq=saturation=1.06:contrast=1.03' % FPS,
+               '-frames:v', str(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', out)
+        else:
+            sh('ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0xf3f8fb:s=1080x1920:r=%d' % FPS,
+               '-frames:v', str(n), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', out)
+        segs.append(out)
+    lst = os.path.join(work, 'segs.txt')
+    open(lst, 'w').write(''.join("file '%s'\n" % x for x in segs))
+    bg = os.path.join(work, 'bg.mp4')
+    sh('ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', bg)
+    return bg
+
+
+async def page_info(html):
     from playwright.async_api import async_playwright
-    ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'mjpeg', '-i', '-',
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        pg = await b.new_page(viewport={'width': 1080, 'height': 1920})
+        await pg.goto('file://' + html)
+        await pg.wait_for_timeout(800)
+        v = await pg.evaluate('window.VIDEO_SCENES')
+        await b.close()
+    return v
+
+
+async def frames(html, dur, mp4, cover, bg):
+    from playwright.async_api import async_playwright
+    ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-i', bg, '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'png', '-i', '-',
+                           '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto:shortest=1,format=yuv420p',
                            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p', mp4], stdin=subprocess.PIPE)
     async with async_playwright() as p:
         b = await p.chromium.launch()
         pg = await b.new_page(viewport={'width': 1080, 'height': 1920})
         await pg.goto('file://' + html)
         await pg.wait_for_timeout(1200)
-        N = int(dur * FPS)
+        N = int(round(dur * FPS))
         for i in range(N):
             await pg.evaluate('render(%f)' % (i / FPS))
-            buf = await pg.screenshot(type='jpeg', quality=92)
+            buf = await pg.screenshot(type='png', omit_background=True)
             ff.stdin.write(buf)
-            if i == int(2.2 * FPS):
-                open(cover, 'wb').write(buf)
         await b.close()
     ff.stdin.close(); ff.wait()
     if ff.returncode:
         raise SystemExit('ffmpeg فشل')
+    sh('ffmpeg', '-y', '-loglevel', 'error', '-ss', '2.2', '-i', mp4, '-frames:v', '1', '-q:v', '3', cover)
 
 
 def main():
@@ -189,13 +233,30 @@ def main():
     # الصفحة
     page = open(os.path.join(HERE, 'scene.html'), encoding='utf-8').read()
     page = page.replace('FONTDIR', 'file://' + fonts).replace('LOGO', 'logo.png')
-    view = dict(spec); view['images'] = imgs
+    # لقطات الاستخدام الحقيقية (Pixabay): [الميزة 1، الميزة 3، الفائدة]
+    got = []
+    for i, u in enumerate((spec.get('broll') or [])[:3]):
+        pth = None
+        if u:
+            try:
+                pth = os.path.join(work, 'clip%d.mp4' % i); dl(u, pth)
+                if os.path.getsize(pth) < 50000: pth = None
+            except Exception as e:
+                print('broll skipped', u, e); pth = None
+        got.append(pth)
+    view = dict(spec); view['images'] = imgs; view['broll'] = [bool(x) for x in got]
     inject = '<script>window.SPEC=%s;window.TIMING=%s;</script>' % (json.dumps(view, ensure_ascii=False), json.dumps(T))
     page = page.replace('<body>', '<body>' + inject, 1)
     html = os.path.join(work, 'index.html')
     open(html, 'w', encoding='utf-8').write(page)
+    # لقطات الاستخدام الحقيقية (Pixabay) لمشاهد: الميزة 1 والميزة 3 والفائدة
+    vid = asyncio.run(page_info(html))
+    slots = [k for k, v in enumerate(vid) if v]
+    clips = dict(zip(slots, [x for x in got if x]))
+    print('video scenes', slots, 'clips', list(clips))
+    bg = build_background(T, vid, clips, work, dur)
     video = os.path.join(work, 'video.mp4')
-    asyncio.run(frames(html, dur, video, os.path.join(out, 'cover.jpg')))
+    asyncio.run(frames(html, dur, video, os.path.join(out, 'cover.jpg'), bg))
     m = os.path.join(work, 'music.wav')
     music(m, dur, [a for a, b in T[1:]])
     sh('ffmpeg', '-y', '-loglevel', 'error', '-i', video, '-i', v, '-i', m, '-filter_complex',
