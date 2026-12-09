@@ -1,0 +1,66 @@
+name: hdf-short
+run-name: short ${{ inputs.rid }}
+on:
+  workflow_dispatch:
+    inputs:
+      spec: { description: 'بيانات الشورت JSON (المنتج، النصوص، الصور)', required: true }
+      rid:  { description: 'معرّف الطلب من n8n', required: true }
+permissions:
+  contents: write
+concurrency:
+  group: hdf-short
+  cancel-in-progress: false
+jobs:
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools and fonts
+        run: |
+          set -e
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null; }
+          pip3 install --quiet playwright numpy pillow edge-tts 2>/dev/null || pip3 install --quiet --break-system-packages playwright numpy pillow edge-tts
+          python3 -m playwright install --with-deps chromium >/dev/null
+          mkdir -p fonts; F=https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic
+          for w in Regular SemiBold Bold; do curl -fsSL --retry 3 -o fonts/IBMPlexSansArabic-$w.ttf $F/IBMPlexSansArabic-$w.ttf; done
+      - name: Render short
+        env:
+          SPEC: ${{ inputs.spec }}
+          RID: ${{ inputs.rid }}
+        run: |
+          set -e
+          case "$RID" in *[!A-Za-z0-9_-]*) echo "::error::rid غير صالح"; exit 1;; esac
+          printf '%s' "$SPEC" > spec.json
+          HDF_FONTS="$PWD/fonts" python3 .github/scripts/hdf_short.py spec.json "$PWD/out"
+          ls -la out
+      - name: Download copy (GitHub Release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RID: ${{ inputs.rid }}
+          R: ${{ github.repository }}
+        run: |
+          set -e
+          gh release view shorts -R $R >/dev/null 2>&1 || gh release create shorts -R $R --title "شورتس متجر الهدف" --notes "نسخ الشورتس للتحميل والرفع. تُحذف تلقائياً بعد 30 يوم." --target main
+          cp out/short.mp4 "$RID.mp4"; cp out/cover.jpg "$RID.jpg"
+          for i in 1 2 3; do gh release upload shorts "$RID.mp4" "$RID.jpg" --clobber -R $R && break; sleep 5; done
+          CUT=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api "repos/$R/releases/tags/shorts" --jq ".assets[] | select(.created_at < \"$CUT\") | .id" | while read id; do gh api -X DELETE "repos/$R/releases/assets/$id" || true; done
+      - name: Clean job voice
+        if: always()
+        env:
+          RID: ${{ inputs.rid }}
+        run: |
+          if [ -f "jobs/$RID.wav" ]; then
+            git config user.name "hdf-shorts-bot"; git config user.email "bot@users.noreply.github.com"
+            git rm -q "jobs/$RID.wav" && git commit -qm "clean $RID" && (git push -q || (git pull -q --rebase && git push -q)) || true
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ inputs.rid }}
+          path: |
+            out/short.mp4
+            out/cover.jpg
+            out/info.json
+          retention-days: 1
+          compression-level: 0
